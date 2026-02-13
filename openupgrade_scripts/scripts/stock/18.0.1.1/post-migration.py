@@ -54,20 +54,6 @@ def _fix_warehouse_related_companies(env):
                     route.sudo()._write({'company_id': wh.company_id.id})
                     route.invalidate_recordset(['company_id'])
 
-        # Fix all warehouse picking types
-        picking_type_fields = [
-            ('in_type_id', wh.in_type_id),
-            ('out_type_id', wh.out_type_id),
-            ('pick_type_id', wh.pick_type_id),
-            ('pack_type_id', wh.pack_type_id),
-            ('int_type_id', wh.int_type_id),
-        ]
-
-        for field_name, picking_type in picking_type_fields:
-            if picking_type and picking_type.company_id and picking_type.company_id != wh.company_id:
-                picking_type.sudo()._write({'company_id': wh.company_id.id})
-                picking_type.invalidate_recordset(['company_id'])
-
 
 def _create_default_new_types_for_all_warehouses(env):
     # method mainly based on _create_or_update_sequences_and_picking_types()
