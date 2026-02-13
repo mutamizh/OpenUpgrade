@@ -136,8 +136,67 @@ def _mail_activity_plan(env):
     )
 
 
+def _fix_discuss_channel_member_duplicates(env):
+    """
+    Fix duplicate key violations in discuss_channel_member table.
+    The mail module's XML data tries to create records that may already exist
+    from migrated data. We need to:
+    1. Remove duplicate records keeping only one per (channel_id, partner_id)
+    2. Delete specific records that will be recreated by XML data
+    3. Clean up ir_model_data references
+    """
+    table_name = "mail_channel_member"
+    if openupgrade.table_exists(env.cr, "discuss_channel_member"):
+        table_name = "discuss_channel_member"
+    if not openupgrade.table_exists(env.cr, table_name):
+        return
+
+    # Remove ir_model_data entries for records that will be recreated
+    openupgrade.logged_query(
+        env.cr,
+        """
+        DELETE FROM ir_model_data
+        WHERE module = 'mail'
+        AND name IN (
+            'channel_member_general_channel_for_admin',
+            'channel_member_general_channel_for_root'
+        )
+        """
+    )
+
+    # Delete duplicate records keeping the one with lowest id
+    openupgrade.logged_query(
+        env.cr,
+        f"""
+        DELETE FROM {table_name}
+        WHERE id NOT IN (
+            SELECT MIN(id)
+            FROM {table_name}
+            GROUP BY channel_id, partner_id
+        )
+        """
+    )
+
+    # Delete specific records that mail module XML will recreate
+    # These are for channel_all_employees (usually id=1) with admin users
+    openupgrade.logged_query(
+        env.cr,
+        f"""
+        DELETE FROM {table_name}
+        WHERE channel_id IN (
+            SELECT id FROM mail_channel WHERE id IN (1, 2)
+        )
+        AND partner_id IN (
+            SELECT id FROM res_partner WHERE id IN (1, 2, 3)
+        )
+        """
+    )
+
+
 @openupgrade.migrate()
 def migrate(env, version):
+    # Fix duplicate channel members BEFORE renaming tables
+    _fix_discuss_channel_member_duplicates(env)
     openupgrade.rename_models(env.cr, _models_renames)
     openupgrade.rename_tables(env.cr, _tables_renames)
     openupgrade.rename_fields(env, _fields_renames)
